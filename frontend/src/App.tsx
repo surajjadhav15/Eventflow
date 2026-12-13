@@ -57,6 +57,16 @@ function App() {
   const [ticketCounts, setTicketCounts] = useState<Record<number, number>>({})
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
+  const [editingEvent, setEditingEvent] = useState<EventItem | null>(null)
+
+  const [editForm, setEditForm] = useState({
+    name: '',
+    venue: '',
+    category: '',
+    start_at: '',
+    ticket_price: '0',
+    seats_available: '0',
+  })
 
   const [newEvent, setNewEvent] = useState({
     event_code: '',
@@ -205,6 +215,42 @@ function App() {
       notify(error instanceof Error ? error.message : 'Could not create event')
     }
   }
+  function startEditing(event: EventItem) {
+    setEditingEvent(event)
+
+    setEditForm({
+      name: event.name,
+      venue: event.venue,
+      category: event.category,
+      start_at: new Date(event.start_at).toISOString().slice(0, 16),
+      ticket_price: String(event.ticket_price),
+      seats_available: String(event.seats_available),
+    })
+  }
+
+  async function updateEvent(event: React.FormEvent) {
+    event.preventDefault()
+
+    if (!editingEvent) return
+
+    try {
+      await request(`/api/v1/events/${editingEvent.id}`, token, {
+        method: 'PUT',
+        body: JSON.stringify({
+          ...editForm,
+          ticket_price: Number(editForm.ticket_price),
+          seats_available: Number(editForm.seats_available),
+          start_at: new Date(editForm.start_at).toISOString(),
+        }),
+      })
+
+      notify('Event updated successfully!')
+      setEditingEvent(null)
+      await loadEvents()
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Event update failed')
+    }
+  }
 
   async function deleteEvent(id: number) {
     if (!window.confirm('Are you sure you want to delete this event?')) return
@@ -330,6 +376,82 @@ function App() {
         {page === 'admin' && role === 'admin' && (
           <>
             <div className="section-heading"><div><p className="eyebrow">CONTROL PANEL</p><h2>Manage events</h2></div></div>
+            {editingEvent && (
+              <form className="admin-form" onSubmit={updateEvent}>
+                <h3>Edit event: {editingEvent.name}</h3>
+
+                <div className="form-grid">
+                  <label>
+                    Event name
+                    <input
+                      required
+                      value={editForm.name}
+                      onChange={e => setEditForm({ ...editForm, name: e.target.value })}
+                    />
+                  </label>
+
+                  <label>
+                    Venue
+                    <input
+                      required
+                      value={editForm.venue}
+                      onChange={e => setEditForm({ ...editForm, venue: e.target.value })}
+                    />
+                  </label>
+
+                  <label>
+                    Category
+                    <input
+                      required
+                      value={editForm.category}
+                      onChange={e => setEditForm({ ...editForm, category: e.target.value })}
+                    />
+                  </label>
+
+                  <label>
+                    Date and time
+                    <input
+                      type="datetime-local"
+                      required
+                      value={editForm.start_at}
+                      onChange={e => setEditForm({ ...editForm, start_at: e.target.value })}
+                    />
+                  </label>
+
+                  <label>
+                    Ticket price (₹)
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      value={editForm.ticket_price}
+                      onChange={e => setEditForm({ ...editForm, ticket_price: e.target.value })}
+                    />
+                  </label>
+
+                  <label>
+                    Available seats
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={editForm.seats_available}
+                      onChange={e => setEditForm({ ...editForm, seats_available: e.target.value })}
+                    />
+                  </label>
+                </div>
+
+                <button type="submit" className="primary-btn">Save changes</button>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => setEditingEvent(null)}
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
             <form className="admin-form" onSubmit={createEvent}>
               <h3>Create a new event</h3>
               <div className="form-grid">
@@ -345,7 +467,25 @@ function App() {
             </form>
             <h3 className="admin-list-title">Existing events</h3>
             <section className="admin-event-list">
-              {events.map(event => <div key={event.id}><span>{event.name} · {event.event_code}</span><button className="delete-btn" onClick={() => deleteEvent(event.id)}>Delete</button></div>)}
+              {events.map(event => (
+                <div key={event.id}>
+                  <span>{event.name} · {event.event_code}</span>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => startEditing(event)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="delete-btn"
+                    onClick={() => deleteEvent(event.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
             </section>
           </>
         )}
